@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hluhluwe Road Trip</title>
+<meta name="theme-color" content="#17402f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Road Trip">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&display=swap">
+<style>
+  /* Look: South African road signs in the bushveld. Green route boards, brown tourism
+     plaques for stops, yellow boards for tolls, and a strip of tar that tracks the drive. */
+  :root {
+    --green: #17402f; --green-2: #23573f; --sunset: #f26b21; --yellow: #f5c400; --brown: #6b3f1d;
+    --dust: #efe2c6; --card: #fffdf6; --ink: #1c1a15; --muted: #6d6656; --line: #dccfae; --tar: #34322e; --waze: #33ccff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--dust); color: var(--ink);
+    font-family: Overpass, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
+  button, input { font-family: inherit; }
+  :focus-visible { outline: 3px solid var(--sunset); outline-offset: 2px; }
+
+  /* ----- Header: the road ----- */
+  header { background: var(--green); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; flex: none; }
+  .title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .title h1 { margin: 0; font-size: 1.25rem; font-weight: 900; letter-spacing: -.01em; }
+  .title span { font-size: .8rem; opacity: .85; white-space: nowrap; }
+  .road { position: relative; height: 26px; margin: 12px 8px 4px; background: var(--tar); border-radius: 4px;
+    background-image: repeating-linear-gradient(90deg, var(--yellow) 0 14px, transparent 14px 26px); background-size: 100% 3px; background-repeat: no-repeat; background-position: 0 50%; }
+  #barfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #6a665d; border-radius: 4px 0 0 4px; transition: width .8s; }
+  #car { position: absolute; top: -7px; left: 0; width: 38px; margin-left: -19px; transition: left .8s; }
+  .post { position: absolute; top: -5px; width: 4px; height: 36px; margin-left: -2px; background: #fff; border-radius: 2px; opacity: .9; }
+  .barlabel { display: flex; justify-content: space-between; font-size: .8rem; margin-top: 8px; font-weight: 600; }
+
+  /* ----- Views ----- */
+  .views { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  main { padding: 14px 14px 24px; max-width: 640px; margin: 0 auto; }
+  #tripview { padding: 0; max-width: none; display: flex; flex-direction: column; min-height: 100%; }
+  #map { flex: 1; min-height: 230px; width: 100%; z-index: 0; background: #d9e2cf; }
+  .tripbody { padding: 12px 14px 16px; max-width: 640px; width: 100%; margin: 0 auto; }
+  #gps { font-size: .8rem; color: var(--muted); margin: 0 2px 10px; }
+  h2 { font-size: 1.35rem; font-weight: 900; margin: 22px 2px 10px; letter-spacing: -.01em; }
+  main > h2:first-child { margin-top: 4px; }
+  .note { font-size: .82rem; color: var(--muted); margin: 8px 2px 0; line-height: 1.45; }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+
+  /* ----- Buttons ----- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 12px;
+    padding: 12px 15px; font-size: .95rem; font-weight: 800; text-decoration: none; cursor: pointer; color: var(--ink); }
+  .btn.waze { background: var(--waze); color: #06303d; }
+  .btn.plain { background: #e6d9b8; }
+  .btn.big { width: 100%; padding: 15px; font-size: 1.05rem; }
+  .btn[disabled] { opacity: .45; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tools { display: flex; gap: 8px; margin-top: 10px; }
+  .tools .btn { flex: 1; padding: 10px 6px; font-size: .82rem; }
+
+  /* ----- Next stop: a green route board ----- */
+  .next { background: var(--green); color: #fff; border: 0; padding: 5px; border-radius: 18px; margin-bottom: 0; }
+  .next .board { border: 3px solid #fff; border-radius: 14px; padding: 14px; }
+  .next small { font-size: .85rem; font-weight: 600; opacity: .85; }
+  .next h3 { margin: 2px 0 0; font-size: 1.7rem; font-weight: 900; line-height: 1.1; }
+  .next .away { font-size: 1.15rem; color: var(--yellow); font-weight: 800; margin-top: 2px; }
+  .next p { margin: 8px 0 12px; font-size: .92rem; opacity: .92; line-height: 1.4; }
+  .tollhint { background: var(--yellow); color: #201a00; border-radius: 10px; padding: 8px 12px; font-size: .9rem; margin: 0 0 12px; font-weight: 600; }
+
+  /* ----- Stops: a road down the page ----- */
+  #stops { position: relative; padding-left: 26px; }
+  #stops::before { content: ""; position: absolute; left: 2px; top: 6px; bottom: 6px; width: 14px; background: var(--tar); border-radius: 7px;
+    background-image: repeating-linear-gradient(180deg, var(--yellow) 0 12px, transparent 12px 24px); background-size: 2px 100%; background-repeat: no-repeat; background-position: 50% 0; }
+  .leg { color: var(--muted); font-size: .85rem; font-weight: 600; margin: 2px 0 8px 2px; }
+  .toll { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin: 0 0 8px; padding: 9px 12px;
+    background: var(--yellow); color: #201a00; border-radius: 10px; font-size: .9rem; border: 2px solid #201a00; }
+  .stop { padding: 0; overflow: hidden; }
+  .stop .plaque { background: var(--brown); color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+  .stop .plaque h3 { margin: 0; font-size: 1.2rem; font-weight: 900; line-height: 1.15; }
+  .stop .plaque .meta { font-size: .8rem; opacity: .9; margin-top: 2px; }
+  .tick { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; background: transparent; color: transparent; font-size: 1.1rem; font-weight: 900; cursor: pointer; padding: 0; }
+  .stop.done .tick { background: #fff; color: var(--brown); }
+  .stop.done .plaque { background: #8d8674; }
+  .stop.done .plaque h3 { text-decoration: line-through; }
+  .stop .body { padding: 12px 14px 14px; min-width: 0; }
+  .stop .body > p { margin: 0 0 12px; font-size: .93rem; line-height: 1.45; }
+  .tag { display: inline-block; background: rgba(255,255,255,.22); border-radius: 99px; padding: 1px 9px; font-size: .74rem; font-weight: 600; margin-right: 5px; }
+  details { margin-top: 12px; border-top: 2px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; font-weight: 800; color: var(--green); font-size: .98rem; padding: 4px 0; }
+  summary span { color: var(--muted); font-weight: 600; }
+  figure { margin: 10px 0 0; }
+  figure img { width: 100%; height: 180px; object-fit: cover; border-radius: 12px; display: block; background: #e3d7b9; }
+  figcaption { font-size: .68rem; color: var(--muted); margin-top: 4px; }
+  p.about { margin: 10px 0; font-size: .92rem; line-height: 1.45; }
+  ul.places { list-style: none; margin: 0; padding: 0; }
+  .place { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .badge { flex: none; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 900; color: #fff; background: var(--muted); }
+  .badge.fuel { background: var(--green-2); } .badge.food { background: var(--sunset); } .badge.coffee { background: var(--brown); } .badge.stay { background: #2c5f8a; }
+  .ptext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ptext b { font-size: .93rem; } .ptext span { font-size: .78rem; color: var(--muted); line-height: 1.35; }
+  .mini { flex: none; border: 0; border-radius: 9px; padding: 9px 11px; font-size: .8rem; font-weight: 800; background: #e6d9b8; color: var(--ink); text-decoration: none; cursor: pointer; }
+  .mini.waze { background: var(--waze); color: #06303d; }
+
+  /* ----- Route picker ----- */
+  .routecard { padding: 14px; }
+  .routecard.on { border-color: var(--green); border-width: 3px; }
+  .rhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rhead h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+  .rtag { background: var(--sunset); color: #fff; border-radius: 99px; padding: 3px 10px 2px; font-size: .76rem; font-weight: 800; white-space: nowrap; }
+  .rnums { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px; }
+  .rnums b { background: var(--green); color: #fff; border-radius: 8px; padding: 5px 9px 3px; font-size: .88rem; font-weight: 800; }
+  .routecard p { margin: 0 0 8px; font-size: .9rem; line-height: 1.45; }
+  .routecard p.rroads { color: var(--muted); }
+  .using { background: var(--green); color: var(--yellow); border-radius: 12px; padding: 12px; text-align: center; font-weight: 800; }
+  .tolllist { list-style: none; margin: 10px 0 0; padding: 0; }
+  .tolllist li { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); font-size: .92rem; }
+
+  /* ----- Pack ----- */
+  .tollsum { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-weight: 600; }
+  .tollsum b { font-size: 1.6rem; font-weight: 900; color: var(--green); white-space: nowrap; }
+  ul.check { list-style: none; margin: 0; padding: 0; }
+  ul.check li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.35; }
+  ul.check li:last-child { border-bottom: 0; }
+  ul.check input { width: 24px; height: 24px; accent-color: var(--green); flex: none; }
+  ul.check label { flex: 1; }
+  ul.check li.on label { text-decoration: line-through; color: var(--muted); }
+  ul.check button { border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; padding: 4px 8px; }
+  form.add { display: flex; gap: 8px; margin-top: 10px; }
+  form.add input, .field { flex: 1; padding: 11px; border: 2px solid var(--line); border-radius: 12px; font-size: 1rem; min-width: 0; background: #fff; }
+  .field { width: 100%; margin-bottom: 6px; }
+  .nums a { display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .nums a:last-child { border-bottom: 0; }
+  .nums b { color: var(--green); font-weight: 900; }
+
+  /* ----- Map pins ----- */
+  .me { width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(26,115,232,.4); }
+  .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--brown); border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; }
+  .pin span { transform: rotate(45deg); color: #fff; font-weight: 900; font-size: .82rem; }
+  .pin.done { background: #8d8674; } .pin.place { background: var(--sunset); }
+  .tollpin { width: 20px; height: 20px; border-radius: 4px; background: var(--yellow); color: #201a00; border: 2px solid #201a00;
+    font-size: .68rem; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+
+  /* ----- Tabs ----- */
+  .tabs { flex: none; display: flex; background: var(--green); padding-bottom: env(safe-area-inset-bottom); z-index: 900; }
+  .tabs button { flex: 1; border: 0; background: none; padding: 9px 0 10px; font-size: .78rem; font-weight: 800; color: rgba(255,255,255,.6); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tabs button.on { color: var(--yellow); }
+
+  /* ----- Games ----- */
+  .gh { margin: 0 0 4px; font-size: 1.35rem; font-weight: 900; }
+  .scorecard { background: var(--green); color: #fff; border-color: var(--green); }
+  .plate { display: inline-block; background: var(--yellow); color: #201a00; border: 3px solid #201a00; border-radius: 8px; padding: 4px 14px 2px; font-weight: 900; font-size: 1.05rem; letter-spacing: .06em; }
+  .bigscore { font-size: 3.4rem; font-weight: 900; line-height: 1.05; margin-top: 8px; }
+  .bigscore span { font-size: 1rem; font-weight: 600; opacity: .8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+  .chip { background: rgba(255,255,255,.16); border-radius: 99px; padding: 4px 11px; font-size: .86rem; }
+  .chip.lead { background: var(--yellow); color: #201a00; font-weight: 800; }
+  .scorecard .btn.plain { background: rgba(255,255,255,.18); color: #fff; }
+  details.game { margin-top: 0; padding-top: 14px; }
+  details.game > summary { font-size: 1.12rem; font-weight: 900; color: var(--ink); }
+  .game h4 { margin: 16px 0 6px; font-size: .95rem; font-weight: 800; color: var(--brown); }
+  .bingo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .plates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .bingo button, .plates button, .herd button { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 6px 3px; min-height: 70px; font-size: .76rem; font-weight: 600;
+    color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.2; }
+  .plates button { background: var(--yellow); border-color: #201a00; }
+  .plates button b { font-size: 1.2rem; font-weight: 900; }
+  .bingo button.on, .plates button.on { background: var(--green); border-color: var(--green); color: #fff; }
+  .bingo i, .plates i { font-style: normal; font-size: .68rem; opacity: .9; }
+  .q { padding: 12px 0; border-top: 1px solid var(--line); font-size: .95rem; line-height: 1.4; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .opts .btn { padding: 10px 13px; font-size: .9rem; font-weight: 600; }
+  .right { color: var(--green-2); font-weight: 800; margin: 6px 0 0; font-size: .9rem; }
+  .wrong { color: #b23a1d; font-weight: 800; margin: 6px 0 0; font-size: .9rem; }
+  .locked { color: var(--muted); font-size: .9rem; margin: 0; }
+  .guess { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-weight: 600; }
+  .guess input { font-size: 1rem; padding: 7px 9px; border: 2px solid var(--line); border-radius: 10px; }
+  /* word game */
+  .wrow { display: flex; gap: 6px; margin-bottom: 6px; }
+  .wrow span { flex: 1; max-width: 54px; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 1.25rem; text-transform: uppercase; }
+  .wrow span.hit { background: var(--green); border-color: var(--green); color: #fff; }
+  .wrow span.near { background: #fff; border: 4px solid var(--sunset); color: var(--sunset); }
+  .wrow span.miss { background: #d8ccae; border-color: #d8ccae; color: #6d6656; }
+  .wkey { font-size: .8rem; color: var(--muted); margin: 6px 0 10px; }
+  form.wordform { display: flex; gap: 8px; }
+  form.wordform input { flex: 1; min-width: 0; padding: 11px; border: 2px solid var(--line); border-radius: 12px; font-size: 1.1rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
+  /* grouping game */
+  .herd { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .herd button { min-height: 58px; font-size: .68rem; font-weight: 800; text-transform: uppercase; overflow-wrap: anywhere; }
+  .herd button.sel { background: var(--brown); border-color: var(--brown); color: #fff; }
+  .found { border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; color: #fff; font-size: .82rem; line-height: 1.35; }
+  .found b { display: block; font-size: .95rem; font-weight: 900; }
+  .found.g0 { background: var(--green-2); } .found.g1 { background: var(--sunset); } .found.g2 { background: var(--brown); } .found.g3 { background: #2c5f8a; }
+  .found.lost { opacity: .6; }
+  /* sheets */
+  #sheet { position: fixed; inset: 0; z-index: 2000; background: rgba(20,24,18,.6); display: flex; align-items: flex-end; justify-content: center; }
+  .sheetbox { background: var(--card); width: 100%; max-width: 640px; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+  .sheetbox h3 { margin: 0 0 12px; font-size: 1.1rem; font-weight: 900; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .who .btn { padding: 15px; }
+  .showdown { background: var(--green); color: #fff; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; overflow: auto; }
+  .showdown .huge { font-size: 7.5rem; font-weight: 900; line-height: 1; color: var(--yellow); margin-top: 14px; }
+  .showdown p { margin: 0 0 14px; opacity: .85; }
+  .showdown ul { list-style: none; padding: 0; margin: 0 0 16px; width: 100%; max-width: 300px; }
+  .showdown li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.2); font-weight: 600; }
+  .showdown .hint { font-size: .88rem; }
+  .showdown .btn { max-width: 300px; }
+  @media (prefers-reduced-motion: reduce) { #car, #barfill { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><h1>Hluhluwe Road Trip</h1><span id="kmleft"></span></div>
+  <div class="road" id="road" aria-hidden="true">
+    <div id="barfill"></div>
+    <svg id="car" viewBox="0 0 38 40"><path d="M5 28v-6l4-9c.6-1.3 1.6-2 3-2h14c1.4 0 2.4.7 3 2l4 9v6z" fill="#f26b21"/><path d="M10.5 21l2.6-6h11.8l2.6 6z" fill="#cfe8f2"/><rect x="3" y="27" width="32" height="5" rx="2" fill="#c9531a"/><circle cx="11" cy="33" r="4" fill="#1c1a15"/><circle cx="27" cy="33" r="4" fill="#1c1a15"/><rect x="9" y="5" width="20" height="5" rx="1.5" fill="#6b3f1d"/></svg>
+  </div>
+  <div class="barlabel"><span>Soweto</span><span id="kmdone">0 km done</span><span>Hluhluwe</span></div>
+</header>
+
+<div class="views" id="views">
+  <main id="tripview">
+    <div id="map"></div>
+    <div class="tripbody">
+      <p id="gps"></p>
+      <div class="card next" id="next"></div>
+      <div class="tools">
+        <button class="btn plain" id="locate">Where are we?</button>
+        <button class="btn plain" id="awake">Keep screen on</button>
+        <button class="btn plain" id="fit">Whole trip</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="stopsview" hidden>
+    <h2>Pick your route</h2>
+    <p class="note" style="margin:-4px 2px 12px">Three ways to get there, each with its own stops, tolls and games. Every car should pick the same one. Times are Waze’s, without stops.</p>
+    <div id="routes"></div>
+    <h2>Stops on the <span id="routename"></span> route</h2>
+    <div id="stops"></div>
+    <p class="note">Distances and drive times are estimates from map data, without traffic or stops. Waze gives the live picture once you tap Navigate. Map &copy; OpenStreetMap contributors.</p>
+  </main>
+
+  <main id="gamesview" hidden></main>
+
+  <main id="packview" hidden>
+    <h2>Before we leave</h2>
+    <div class="card">
+      <ul class="check" id="check"></ul>
+      <form class="add" id="addform">
+        <input id="additem" placeholder="Add something" autocomplete="off">
+        <button class="btn plain" type="submit">Add</button>
+      </form>
+    </div>
+    <h2>Toll money</h2>
+    <div class="card" id="tolltotal"></div>
+    <h2>Handy numbers</h2>
+    <div class="card nums">
+      <a href="tel:112"><span>Any emergency, from a cell phone</span><b>112</b></a>
+      <a href="tel:10111"><span>Police</span><b>10111</b></a>
+      <a href="tel:10177"><span>Ambulance</span><b>10177</b></a>
+    </div>
+  </main>
+</div>
+
+<div id="sheet" hidden></div>
+
+<nav class="tabs">
+  <button data-tab="trip" class="on"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.200"/></svg>Trip</button>
+  <button data-tab="stops"><svg viewBox="0 0 24 24"><path d="M9 3 7 21M15 3l2 18M12 4v3M12 10.500v3M12 17v3"/></svg>Stops</button>
+  <button data-tab="games"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.500"/><circle cx="9" cy="9" r=".8"/><circle cx="15" cy="15" r=".8"/><circle cx="15" cy="9" r=".8"/><circle cx="9" cy="15" r=".8"/></svg>Games</button>
+  <button data-tab="pack"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2.500"/><path d="M9 8V6a3 3 0 0 1 6 0v2M4 13h16"/></svg>Pack</button>
+</nav>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="routes.js"></script>
+<script src="app.js"></script>
+<script src="games.js"></script>
+</body>
+</html>

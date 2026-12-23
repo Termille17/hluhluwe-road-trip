@@ -1,0 +1,15 @@
+{
+  "name": "Hluhluwe Road Trip",
+  "short_name": "Road Trip",
+  "description": "Family road trip buddy: Soweto to Hluhluwe and St Lucia",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f1e7",
+  "theme_color": "#1f5c4a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
