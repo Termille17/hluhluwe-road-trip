@@ -105,6 +105,21 @@ function placeHtml(p, sid, i) {
 }
 
 // The stops list. Only redrawn when a stop is ticked, so open cards stay open.
+// Clock times: leave home at 05:00, 45 min at the first stop, 20 min at each later one.
+function clock(m) { m = Math.round(m / 5) * 5; var h = Math.floor(m / 60) % 24, n = m % 60; return (h < 10 ? '0' : '') + h + ':' + (n < 10 ? '0' : '') + n; }
+var TIMES = {};
+(function () {
+  var t = 5 * 60;
+  STOPS.forEach(function (s, i) {
+    if (!i) { TIMES[s.id] = 'Leave at ' + clock(t); return; }
+    t += s.mins;
+    if (i === STOPS.length - 1) { TIMES[s.id] = 'Arrive at about ' + clock(t); return; }
+    var arrive = clock(t);
+    t += i === 1 ? 45 : 20;
+    TIMES[s.id] = 'Arrive at about ' + arrive + ', leave by ' + clock(t);
+  });
+})();
+
 function renderStops() {
   var open = {};
   Array.prototype.forEach.call(document.querySelectorAll('#stops details[open]'), function (d) { open[d.dataset.id] = true; });
@@ -127,7 +142,7 @@ function renderStops() {
     return before + '<div class="card stop' + (done[s.id] ? ' done' : '') + '">' +
       '<div class="plaque"><button class="tick" data-tick="' + s.id + '" aria-label="Mark ' + esc(s.name) + ' as done">\u2713</button><div>' +
       '<h3>' + esc(s.name) + '</h3><div class="meta">' + s.tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + s.km + ' km</div></div></div>' +
-      '<div class="body"><p>' + esc(s.note) + '</p><div class="row">' +
+      '<div class="body"><p><b>' + TIMES[s.id] + '</b></p><p>' + esc(s.note) + '</p><div class="row">' +
       '<a class="btn waze" href="' + wazeUrl(s) + '">Navigate with Waze</a>' +
       '<button class="btn plain" data-show="' + s.id + '">Show on map</button></div>' + more + '</div></div>';
   }).join('');
