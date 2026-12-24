@@ -109,6 +109,14 @@ function placeHtml(p, sid, i) {
 function clock(m) { m = Math.round(m / 5) * 5; var h = Math.floor(m / 60) % 24, n = m % 60; return (h < 10 ? '0' : '') + h + ':' + (n < 10 ? '0' : '') + n; }
 var TIMES = {};
 function leaveAt() { var v = store.get('rt-leave', '05:00'); return /^\d\d:\d\d$/.test(v) ? v : '05:00'; }
+// Minutes spent at a stop: set per stop in the app, 45 for the first stop and 20 for later ones to start with.
+var STAY_KEY = 'rt-stay-' + RID;
+function stayFor(s, i) { var v = store.get(STAY_KEY, {})[s.id]; return typeof v === 'number' && v >= 0 && v <= 600 ? v : (i === 1 ? 45 : 20); }
+function stayHtml(s) {
+  var i = STOPS.indexOf(s);
+  if (i < 1 || i === STOPS.length - 1) return '';
+  return '<p><label>Stop for <input type="number" inputmode="numeric" data-stay="' + s.id + '" min="0" max="600" step="5" value="' + stayFor(s, i) + '" style="font:inherit;font-weight:700;width:4.5em;padding:4px 6px;border:2px solid currentColor;border-radius:8px;background:transparent;color:inherit"> minutes</label></p>';
+}
 function calcTimes() {
   var v = leaveAt(), t = +v.slice(0, 2) * 60 + +v.slice(3);
   STOPS.forEach(function (s, i) {
@@ -116,13 +124,19 @@ function calcTimes() {
     t += s.mins;
     if (i === STOPS.length - 1) { TIMES[s.id] = 'Arrive at about ' + clock(t); return; }
     var arrive = clock(t);
-    t += i === 1 ? 45 : 20;
+    t += stayFor(s, i);
     TIMES[s.id] = 'Arrive at about ' + arrive + ', leave by ' + clock(t);
   });
 }
 document.addEventListener('change', function (e) {
-  if (e.target.id !== 'leavetime' || !/^\d\d:\d\d$/.test(e.target.value)) return;
-  store.set('rt-leave', e.target.value);
+  if (e.target.dataset && e.target.dataset.stay) {
+    var n = Math.round(+e.target.value);
+    if (e.target.value === '' || !(n >= 0 && n <= 600)) return;
+    var stays = store.get(STAY_KEY, {}); stays[e.target.dataset.stay] = n; store.set(STAY_KEY, stays);
+  } else {
+    if (e.target.id !== 'leavetime' || !/^\d\d:\d\d$/.test(e.target.value)) return;
+    store.set('rt-leave', e.target.value);
+  }
   calcTimes();
   Array.prototype.forEach.call(document.querySelectorAll('#stops b[data-when]'), function (b) {
     if (b.dataset.when !== STOPS[0].id) b.textContent = TIMES[b.dataset.when];
@@ -152,7 +166,7 @@ function renderStops() {
     return before + '<div class="card stop' + (done[s.id] ? ' done' : '') + '">' +
       '<div class="plaque"><button class="tick" data-tick="' + s.id + '" aria-label="Mark ' + esc(s.name) + ' as done">\u2713</button><div>' +
       '<h3>' + esc(s.name) + '</h3><div class="meta">' + s.tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + s.km + ' km</div></div></div>' +
-      '<div class="body"><p><b data-when="' + s.id + '">' + TIMES[s.id] + '</b></p><p>' + esc(s.note) + '</p><div class="row">' +
+      '<div class="body"><p><b data-when="' + s.id + '">' + TIMES[s.id] + '</b></p>' + stayHtml(s) + '<p>' + esc(s.note) + '</p><div class="row">' +
       '<a class="btn waze" href="' + wazeUrl(s) + '">Navigate with Waze</a>' +
       '<button class="btn plain" data-show="' + s.id + '">Show on map</button></div>' + more + '</div></div>';
   }).join('');

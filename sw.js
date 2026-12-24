@@ -1,5 +1,5 @@
 // Service worker: keeps the app working with weak or no signal.
-const VERSION = 'roadtrip-v9';
+const VERSION = 'roadtrip-v10';
 const SHELL = [
   './',
   'index.html',
